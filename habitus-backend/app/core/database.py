@@ -1,7 +1,12 @@
-"""SQLite (RNF04) com SQLAlchemy. O componente "SQLite Banco de Dados" do diagrama de componentes."""
+"""Conexão com o SQLite (RNF04) — componente "SQLite Banco de Dados" do diagrama de componentes.
+
+O esquema NÃO é criado pelo SQLAlchemy: vem de app/banco/schema.sql (ver init_db).
+"""
 from collections.abc import Iterator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -15,15 +20,19 @@ def make_engine(url: str):
     kwargs = {}
     if url.startswith("sqlite"):
         # A API atende requisições simultâneas (RNF05): cada requisição roda em uma thread.
-        kwargs["connect_args"] = {"check_same_thread": False}
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}  # espera até 15 s por um lock de escrita
+        arquivo = make_url(url).database
+        if arquivo and arquivo != ":memory:":
+            Path(arquivo).parent.mkdir(parents=True, exist_ok=True)  # cria dados/ na primeira execução
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
         @event.listens_for(engine, "connect")
         def _pragmas(conn, _):  # noqa: ANN001
             cur = conn.cursor()
-            cur.execute("PRAGMA foreign_keys=ON")  # SQLite não aplica FKs por padrão
-            cur.execute("PRAGMA journal_mode=WAL")  # leituras não bloqueiam escritas
+            cur.execute("PRAGMA foreign_keys=ON")  # SQLite não aplica FKs (nem CASCADE) por padrão
+            cur.execute("PRAGMA journal_mode=WAL")  # leituras não bloqueiam a escrita
+            cur.execute("PRAGMA synchronous=NORMAL")  # seguro com WAL e bem mais rápido
             cur.close()
 
     return engine
@@ -41,12 +50,11 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
-def init_db(eng=None) -> None:
-    """Cria as tabelas. Importar os modelos aqui garante o registro de todos no metadata."""
-    from app.modules.atividades import models as _a  # noqa: F401
-    from app.modules.auth import models as _b  # noqa: F401
-    from app.modules.gamificacao import models as _c  # noqa: F401
-    from app.modules.grupos import models as _d  # noqa: F401
-    from app.modules.validacao import models as _e  # noqa: F401
+def init_db(eng=None) -> str:
+    """Cria o banco (schema.sql + migrações) ou aplica as migrações que faltam, com backup automático antes."""
+    from app.banco import aplicar_schema
+    from app.core.config import RAIZ
 
-    Base.metadata.create_all(eng or engine)
+    if eng is not None:
+        return aplicar_schema(eng)
+    return aplicar_schema(engine, pasta_backup=RAIZ / "backups")

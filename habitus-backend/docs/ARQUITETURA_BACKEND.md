@@ -1,8 +1,5 @@
 # Habitus — Backend (FastAPI + SQLite): arquitetura e rastreabilidade
 
-> **Gerado com auxílio de IA. Revisão final por: ______________________**
-> A IA pode errar. Este documento deve ser conferido contra os diagramas originais por um integrante da equipe
-> antes de virar decisão de projeto. Itens marcados **PROVISÓRIO** são escolhas minhas, não da documentação.
 
 ## 1. Verificação contra a documentação
 
@@ -25,6 +22,8 @@ estava **parcialmente errada**: eu tinha separado `ranking` e `loja` em módulos
 **Não encontrei** na pasta os diagramas de **sequência** e de **implantação**, embora o cronograma de [REL §12] os cite.
 
 ## 2. Diagrama de Componentes → código
+
+> **Versão 2 do diagrama (02/12/2026):** `Diagrama de Componentes v2.drawio.html` na pasta FIGMA reflete o que foi implementado (verde = novo, laranja = alterado; o original não foi modificado). Mudanças: componente **Notificações e Preferências**; setas API → Notificações, Notificações ⇢ Autenticação, Notificações → SQLite, API → Armazenamento (foto de perfil e capa); Gamificação inclui conquistas e histórico de XP; Grupos inclui desafios da guilda; rótulos de Validação → Gamificação/Grupos e Gamificação/Grupos → SQLite atualizados. Pendente de aprovação da equipe.
 
 ```
 Frontend React ──REST/JSON──► [API Router e Gateway] = app/main.py + app/api/
@@ -86,7 +85,8 @@ Caminhos iguais aos esperados pelo frontend (`habitus-frontend/src/api/endpoints
 |---|---|---|
 | Criar Conta (RF01) | `POST /auth/cadastro` | 409 se e-mail/usuário já existe |
 | Fazer Login (RF01) | `POST /auth/login` | mesma mensagem para e-mail/senha errados |
-| Gestão de perfil (RF04) | `GET/PATCH /perfil`, `GET /perfil/resumo` | só campos editáveis; e-mail e id protegidos |
+| Gestão de perfil (RF04) | `GET/PATCH /perfil`, `GET /perfil/resumo` | só campos editáveis; e-mail, id e URLs de foto protegidos |
+| Foto de perfil/capa ([DC], Figma) | `PUT/DELETE /perfil/imagens/{perfil\|capa}` | decisão da equipe contra [REL §10] "avatar padrão"; gravação no gateway (ver `BANCO_DE_DADOS.md` §5) |
 | Adicionar Amigos ([DCU]) | `POST/GET /amigos` | sem tela no Figma |
 | **UC001** Cadastrar Atividade | `POST /atividades` | 4a: validação de campos (422); 6a: limite → 409 |
 | Minhas tarefas / detalhe (RF05) | `GET /atividades`, `GET /atividades/{id}` | |
@@ -102,7 +102,9 @@ Caminhos iguais aos esperados pelo frontend (`habitus-frontend/src/api/endpoints
 | Sistema: Aplicar Penalidade | `automacoes.jobs.aplicar_penalidades` | **stub (0)** |
 | **UC002** Interagir no Chat | — | **não implementado** (B1) |
 | Usar Itens consumível | — | **não implementado** (B4) |
-| (Figma) Desafios, Conquistas, Notificações, Progresso, Preferências | `GET /desafios` etc. | **501 explicativo** (B3) |
+| (Figma) Desafios da guilda | `GET/POST /desafios`, `POST /desafios/{id}/participar` | módulo Grupos; regras PROVISÓRIAS em `REGRAS_PENDENTES.md` |
+| (Figma) Conquistas / Progresso | `GET /conquistas`, `GET /progresso` | módulo Gamificação |
+| (Figma) Notificações / Preferências | `GET /notificacoes`, `POST /notificacoes/ler-todas`, `GET/PUT /configuracoes/notificacoes` | módulo novo `notificacoes` (fora do diagrama) |
 
 ### RNF
 RNF04 SQLite ✔ · RNF05 rotas síncronas rodam em threads + SQLite em modo WAL (**carga não testada**) · RNF06 10 MB e jpg/png validados no servidor, **inclusive pelos primeiros bytes do arquivo** (o `Content-Type` do cliente é falsificável) ✔ ·
@@ -114,14 +116,14 @@ RNF10 só biblioteca padrão + `pathlib`, sem dependência compilada (**não tes
 |---|---|---|
 | B1 | **Chat**: [REL §10] "O grupo não terá um chat privado", mas [UC] UC002, [DCU], [DC] (`PostagemMural.interagirNoChat`) e [DCP] ("GRUPOS → DB : posts e chat") o preveem. O [DCP] reforça que o chat está na arquitetura. | Não implementado; mural sim. **Decisão da equipe.** |
 | B2 | Seta `GAME ⇢ GRUPOS` com rótulo "fornece dados de ranking": a direção da seta (GAME usa GRUPOS) e o rótulo (GAME fornece) divergem. | Implementado pela direção da seta (GAME lê dados de GRUPOS). |
-| B3 | Desafios, Conquistas, Notificações, níveis nomeados, preferências: têm tela mas **não existem** em [DC]/[UC]/[DCU]/[DCP]. | 501 com mensagem. Frontend mostra estado de erro nesses cartões. |
+| B3 | Desafios, Conquistas, Notificações, níveis nomeados, preferências: têm tela mas **não existem** em [DC]/[UC]/[DCU]/[DCP]. | **Implementados** (migração 002) com regras PROVISÓRIAS: ver `docs/REGRAS_PENDENTES.md`, que lista o que a equipe precisa decidir e onde mudar. |
 | B4 | Itens consumíveis: [REL §10] exclui a compra; [DC]/[DCU] os incluem. | Tabela existe (fidelidade ao DC), sem endpoint de uso. |
 | B5 | Um usuário pode estar em vários grupos ([DC] 1—0..*), mas o Figma tem uma única "Minha Guilda". | Usa o vínculo mais antigo. |
 | B6 | `MembroGrupo.papel` é String sem valores definidos; [DCU] fala "Líder/Admin". | `Líder`, `Admin`, `Membro`. |
 | B7 | Autenticação não definida. | **PROVISÓRIO**: JWT HS256 em `Authorization: Bearer`, senha com scrypt (stdlib), 8 h de validade, mínimo 8 caracteres. |
 | B8 | Dia do check-in. | **PROVISÓRIO**: dia em UTC; 1 check-in por atividade por dia. O fuso do usuário não está definido. |
 | B9 | Ligas: o DC tem `ligaAtual`, mas não há nomes/regra de promoção. | `liga_atual` fica em "Liga 1"; o reset semanal só zera a pontuação. |
-| B10 | Migrações de banco. | `create_all` (sem Alembic). Antes de produção, adotar migrações. |
+| B10 | Migrações de banco. | Esquema em `app/banco/schema.sql`, versionado por `PRAGMA user_version` (ver `docs/BANCO_DE_DADOS.md`). Ainda não há migrações; antes de produção, adotar uma ferramenta (ex.: Alembic). |
 
 ### Regras PROVISÓRIAS (todas concentradas e comentadas no código)
 | Regra | Valor | Evidência usada | Arquivo |
@@ -139,6 +141,6 @@ RNF10 só biblioteca padrão + `pathlib`, sem dependência compilada (**não tes
 
 ## 6. O que foi verificado
 
-- **38 testes automatizados passam** (`pytest`): cadastro/login/perfil, UC001 (4a e 6a), UC003 (prova válida, PDF, arquivo falso, > 10 MB, nada gravado em caso de erro), streak, subida de nível, duplicidade de check-in, guildas, mural, permissões, ranking, loja (inclui não cobrar duas vezes), reset semanal, 501 dos pendentes, e as 5 verificações de arquitetura.
+- **87 testes automatizados passam** (16 cobrem a migração 002, Desafios, Conquistas, Progresso, Notificações e Preferências; 7 cobrem foto de perfil e capa) (`pytest`), incluindo os do banco em `tests/test_banco.py` (schema × modelos, restrições, cascatas, concorrência, mídia, backup, configuração). Os 38 originais cobrem: cadastro/login/perfil, UC001 (4a e 6a), UC003 (prova válida, PDF, arquivo falso, > 10 MB, nada gravado em caso de erro), streak, subida de nível, duplicidade de check-in, guildas, mural, permissões, ranking, loja (inclui não cobrar duas vezes), reset semanal, 501 dos pendentes, e as 5 verificações de arquitetura.
 - **Integração real**: com `VITE_USE_MOCKS=false`, o frontend cadastrou um usuário, criou tarefa, fez check-in com PNG e abriu guilda, ranking, loja, explorar e perfil sem erro. Conferi no SQLite: check-in, prova, XP/moedas e hash de senha; o arquivo foi gravado com nome gerado pelo servidor.
 - **Não verificado**: carga/concorrência (RNF05), tempos (RNF02, RNF07), execução em Linux/Mac (RNF10), segurança além do básico (sem limite de tentativas de login, sem renovação de token), e o agendador em execução contínua.

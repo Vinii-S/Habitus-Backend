@@ -14,7 +14,8 @@ from app.modules.atividades.schemas import AtividadeOut, CriadaOut, LembreteIO, 
 from app.modules.auth.deps import usuario_atual
 from app.modules.auth.models import Usuario
 from app.modules.validacao import service as validacao
-from app.modules.validacao.schemas import CheckInOut, DetalheAtividadeOut, ResultadoCheckInOut
+from app.modules.validacao.schemas import CheckInOut, DetalheAtividadeOut, RecompensaExtraOut, ResultadoCheckInOut
+from app.api import eventos
 
 router = APIRouter(tags=["atividades e check-in"])
 
@@ -85,12 +86,16 @@ def checkin(
         if not conteudo:
             raise RegraDeNegocio("Arquivo vazio.")
     r = validacao.registrar_checkin(db, u, a, conteudo, prova.content_type if prova else None, storage)
+    eventos.apos_checkin(db, u, a.nome, r)
+    db.commit()
     return ResultadoCheckInOut(
         check_in=CheckInOut.model_validate(r.checkin),
         xp_ganho=r.xp_ganho,
         subiu_de_nivel=r.subiu_de_nivel,
         novo_nivel=r.novo_nivel,
         postagem=_postagem(r.postagem),
+        desafios_concluidos=[RecompensaExtraOut(titulo=c.desafio.titulo, xp=c.xp) for c in r.desafios_concluidos],
+        conquistas_novas=[RecompensaExtraOut(titulo=c.titulo, xp=c.xp) for c in r.conquistas_novas],
     )
 
 

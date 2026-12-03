@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.tempo import agora, inicio_da_semana
 from datetime import datetime
 
+from app.api import eventos
 from app.modules.auth.deps import usuario_atual
 from app.modules.auth.models import Usuario
 from app.modules.grupos import service
@@ -91,6 +92,8 @@ def criar(dados: CriarGrupoIn, u: Usuario = Depends(usuario_atual), db: Session 
 @router.post("/grupos/entrar", response_model=GrupoOut)  # [REL §10] entrar via código/convite
 def entrar(dados: EntrarGrupoIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     g = service.entrar_por_codigo(db, u, dados.codigo_convite)
+    eventos.novo_membro(db, u, g.id, g.nome)
+    db.commit()
     return grupo_out(service.resumos(db, [g])[0], com_codigo=True)
 
 
@@ -102,6 +105,7 @@ def mural(grupo_id: int, u: Usuario = Depends(usuario_atual), db: Session = Depe
 @router.post("/grupos/{grupo_id}/mural", response_model=PostagemOut, status_code=201)  # DC: publicarNoMural()
 def publicar(grupo_id: int, dados: PublicarIn, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     p = service.publicar(db, u, grupo_id, dados.conteudo_texto)
+    eventos.nova_mensagem(db, u, grupo_id, p.conteudo_texto)
     db.commit()
     return postagem_out(p)
 

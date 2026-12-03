@@ -36,6 +36,43 @@ class ItemConsumivel(Recompensa):
     __mapper_args__ = {"polymorphic_identity": "consumivel"}
 
 
+class EventoXp(Base):
+    """[NOVO] Histórico de ganhos de XP (migração 002). Alimenta "Evolução de XP" da tela Progresso."""
+
+    __tablename__ = "evento_xp"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"))
+    origem: Mapped[str] = mapped_column(String(20))  # checkin | desafio | conquista | saldo_inicial
+    referencia_id: Mapped[int | None] = mapped_column(Integer)
+    xp: Mapped[float] = mapped_column(Float)
+    data: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+
+class Conquista(Base):
+    """[FIG] Catálogo de conquistas (tela "Conquistas"). Critério guardado como dado — ver migração 002."""
+
+    __tablename__ = "conquista"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(80))
+    descricao: Mapped[str] = mapped_column(String(200))
+    categoria: Mapped[str] = mapped_column(String(20))
+    criterio: Mapped[str] = mapped_column(String(30))
+    parametro: Mapped[str | None] = mapped_column(String(30))
+    meta: Mapped[int] = mapped_column(Integer)
+    xp: Mapped[int] = mapped_column(Integer, default=0)
+    icone: Mapped[str | None] = mapped_column(String(40))
+
+
+class ConquistaUsuario(Base):
+    __tablename__ = "conquista_usuario"
+
+    conquista_id: Mapped[int] = mapped_column(ForeignKey("conquista.id", ondelete="CASCADE"), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), primary_key=True)
+    desbloqueada_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+
 class Resgate(Base):
     """⚠️ NÃO EXISTE NO DC. O DC liga só Personagem—ItemConsumivel ("inventario"), mas a Loja do Figma mostra
     "Resgatado" e "Resgates recentes" também para itens que não são consumíveis (avatar, cupom, tema). Para

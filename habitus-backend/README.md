@@ -1,20 +1,29 @@
 # Habitus — Backend (FastAPI + SQLite)
 
-> Gerado com auxílio de IA. Revisão final por: ______________________
+Backend do Habitus. Estrutura baseada no Diagrama de Componentes e no Diagrama de Classes.
 
-Esqueleto do backend do Habitus. Estrutura baseada no Diagrama de Componentes e no Diagrama de Classes.
-**Leia [docs/ARQUITETURA_BACKEND.md](docs/ARQUITETURA_BACKEND.md)**: rastreabilidade, conflitos entre documentos e regras provisórias.
+- **[docs/BANCO_DE_DADOS.md](docs/BANCO_DE_DADOS.md)**: script do banco, configuração, imagens, backup.
+- **[docs/ARQUITETURA_BACKEND.md](docs/ARQUITETURA_BACKEND.md)**: rastreabilidade, conflitos entre documentos e regras provisórias.
 
 ## Rodar (Windows PowerShell; em Linux/Mac troque `.venv\Scripts\` por `.venv/bin/`)
 
 ```bash
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m app.seed
+copy .env.example .env
+.venv\Scripts\python -m app.banco criar --seed
 .venv\Scripts\python -m uvicorn app.main:app --reload
 ```
 
-API em `http://localhost:8000` · documentação interativa em `http://localhost:8000/docs`.
+API em `http://localhost:8000`, com documentação interativa em `http://localhost:8000/docs`.
+O banco fica em `dados/habitus.db` e as imagens em `dados/midia/`.
+
+## Banco
+
+```bash
+.venv\Scripts\python -m app.banco status     # versão, integridade, linhas
+.venv\Scripts\python -m app.banco backup     # cópia do banco + imagens em backups/
+```
 
 ## Testes
 
@@ -24,13 +33,13 @@ API em `http://localhost:8000` · documentação interativa em `http://localhost
 
 ## Ligar ao frontend
 
-No frontend (`habitus-frontend`), defina `VITE_USE_MOCKS=false` e `VITE_API_URL=http://localhost:8000` (ver `.env.example` de lá).
-As telas de Desafios, Conquistas, Notificações, Progresso e Preferências recebem **501** porque essas entidades não existem na documentação.
+No frontend (`habitus-frontend`), defina `VITE_USE_MOCKS=false` e `VITE_API_URL=http://localhost:8000`. Todas as telas usam a API.
+Desafios, Conquistas, Progresso e Notificações funcionam com regras **provisórias**: veja **[docs/REGRAS_PENDENTES.md](docs/REGRAS_PENDENTES.md)** antes de apresentar.
 
 ## Automações (reset semanal das ligas, punições)
 
 ```bash
-.venv\Scripts\python -m app.modules.automacoes     # execução avulsa (para cron do sistema)
+.venv\Scripts\python -m app.modules.automacoes
 ```
 
-Ou `HABITUS_SCHEDULER=1` para rodar dentro da API a cada hora. Variáveis em `.env.example`.
+Ou defina `HABITUS_SCHEDULER=1` para rodar dentro da API a cada hora.

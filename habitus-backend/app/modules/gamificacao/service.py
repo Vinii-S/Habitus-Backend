@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.erros import Conflito, NaoEncontrado, NaoImplementado, RegraDeNegocio
 from app.modules.auth.models import Personagem, Usuario
 from app.modules.gamificacao import regras
-from app.modules.gamificacao.models import Recompensa, Resgate
+from app.modules.gamificacao.models import EventoXp, Recompensa, Resgate
 from app.modules.grupos import service as grupos
 from app.modules.grupos.models import Grupo, MembroGrupo
 
@@ -24,9 +24,13 @@ def calcular_pontuacao_xp(xp_base: float) -> float:
     return float(xp_base)
 
 
-def conceder_xp(db: Session, usuario: Usuario, xp: float) -> tuple[bool, int | None]:
-    """Soma XP ao Personagem (ganharXP), sobe de nível quando passa do limite (subirNivel), credita moedas e
-    atualiza a pontuação semanal nos grupos (alimenta o ranking). NÃO faz commit: quem chama controla a transação."""
+def conceder_xp(db: Session, usuario: Usuario, xp: float, origem: str = "checkin", referencia_id: int | None = None) -> tuple[bool, int | None]:
+    """Soma XP ao Personagem (ganharXP), sobe de nível quando passa do limite (subirNivel), credita moedas,
+    atualiza a pontuação semanal nos grupos (ranking) e registra o ganho no histórico (evento_xp).
+    NÃO faz commit: quem chama controla a transação."""
+    if xp <= 0:
+        return False, None
+    db.add(EventoXp(usuario_id=usuario.id, origem=origem, referencia_id=referencia_id, xp=xp))
     p: Personagem = usuario.personagem
     p.xp_atual += xp
     p.moedas_ouro += int(xp * regras.MOEDAS_POR_XP)
@@ -78,8 +82,10 @@ def resgatar(db: Session, usuario: Usuario, recompensa_id: int) -> None:  # DC: 
     db.add(Resgate(personagem_id=p.id, recompensa_id=recompensa_id))
     try:
         db.commit()
-    except IntegrityError as exc:  # duas requisições simultâneas: a restrição UNIQUE impede cobrar duas vezes
+    except IntegrityError as exc:  # requisições simultâneas: o schema.sql barra cobrança dupla e saldo negativo
         db.rollback()
+        if "moedas_ouro" in str(exc.orig) or "CHECK constraint" in str(exc.orig):
+            raise RegraDeNegocio("Pontos insuficientes.") from exc
         raise Conflito("Recompensa já resgatada.") from exc
 
 

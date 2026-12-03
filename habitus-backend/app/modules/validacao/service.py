@@ -7,38 +7,36 @@ Setas do diagrama de componentes implementadas aqui:
   VALID → STORAGE "upload de fotos"    ArmazenamentoMidia
   VALID → DB    "registros de check-in"
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.erros import Conflito, RegraDeNegocio
+from app.core.erros import Conflito
+from app.core.imagens import validar_imagem
 from app.core.storage import ArmazenamentoMidia
 from app.core.tempo import DIAS_ABREV, agora, inicio_da_semana
 from app.modules.atividades.models import Atividade
 from app.modules.auth.models import Usuario
+from app.modules.gamificacao import conquistas
 from app.modules.gamificacao import service as gamificacao
+from app.modules.gamificacao.conquistas import Estatisticas
+from app.modules.gamificacao.models import Conquista
+from app.modules.grupos import desafios
 from app.modules.grupos import service as grupos
 from app.modules.grupos.models import PostagemMural
 from app.modules.validacao.models import CheckIn, ProvaDeConclusao
 
-EXTENSOES = {"image/jpeg": "jpg", "image/png": "png"}
-ASSINATURAS = {"jpg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
 # Figma (Tarefas › "Meta semanal"): "Complete pelo menos 7 tarefas essa semana" — origem da meta (7) não documentada.
 META_SEMANAL_TAREFAS = 7
 
 
 def validar_arquivo(conteudo: bytes, content_type: str | None) -> str:  # DC: ProvaDeConclusao.validarTamanhoETipo()
-    """RNF06 (≤ 10 MB, só .jpg/.png) e UC003 fluxo 4a. Além do Content-Type informado pelo cliente (que é
-    falsificável), confere os primeiros bytes do arquivo. [REL §10]: NÃO há reconhecimento de imagem."""
-    if len(conteudo) > settings.prova_tamanho_max_bytes:
-        raise RegraDeNegocio(f"O arquivo ultrapassa o limite de {settings.prova_tamanho_max_bytes // (1024 * 1024)} MB.")
-    ext = EXTENSOES.get((content_type or "").lower())
-    if ext is None or not conteudo.startswith(ASSINATURAS[ext]):
-        raise RegraDeNegocio("Arquivo não suportado. Envie uma imagem JPG ou PNG.")
-    return ext
+    """RNF06 e UC003 fluxo 4a (regra em core/imagens.py). [REL §10]: NÃO há reconhecimento de imagem."""
+    return validar_imagem(conteudo, content_type, settings.prova_tamanho_max_bytes)
 
 
 @dataclass
@@ -48,6 +46,25 @@ class ResultadoCheckIn:
     subiu_de_nivel: bool
     novo_nivel: int | None
     postagem: PostagemMural | None
+    desafios_concluidos: list[desafios.Concluido] = field(default_factory=list)
+    conquistas_novas: list[Conquista] = field(default_factory=list)
+
+
+def estatisticas_usuario(db: Session, usuario: Usuario, ref: datetime | None = None) -> Estatisticas:
+    """Números do usuário que alimentam conquistas e a tela Progresso. Montados AQUI (Validação lê check-ins e
+    desafios) e entregues prontos à Gamificação — o diagrama só tem a seta VALID → GAME, não a contrária."""
+    por_cat = dict(
+        db.execute(
+            select(Atividade.categoria, func.count(CheckIn.id)).join(CheckIn, CheckIn.atividade_id == Atividade.id)
+            .where(Atividade.usuario_id == usuario.id).group_by(Atividade.categoria)
+        ).all()
+    )
+    melhor = db.scalar(select(func.max(CheckIn.sequencia_streak)).join(Atividade, Atividade.id == CheckIn.atividade_id).where(Atividade.usuario_id == usuario.id)) or 0
+    participados, concluidos = desafios.contagens(db, usuario)
+    return Estatisticas(
+        checkins_total=sum(por_cat.values()), melhor_sequencia=melhor, sequencia_atual=sequencias_atuais(db, [usuario.id], ref).get(usuario.id, 0),
+        por_categoria=por_cat, desafios_participados=participados, desafios_concluidos=concluidos,
+    )
 
 
 def registrar_checkin(
@@ -67,7 +84,7 @@ def registrar_checkin(
     streak = ultimo.sequencia_streak + 1 if ultimo and ultimo.data_hora.date() == agora_.date() - timedelta(days=1) else 1
 
     ext = validar_arquivo(conteudo, content_type) if conteudo is not None else None  # falha → 422 antes de gravar qualquer coisa
-    url = storage.salvar(conteudo, ext) if conteudo is not None and ext else None
+    url = storage.salvar(conteudo, ext, "provas") if conteudo is not None and ext else None
     try:
         xp = gamificacao.calcular_pontuacao_xp(atividade.xp_recompensa)
         checkin = CheckIn(atividade_id=atividade.id, data_hora=agora_, xp_ganho=xp, sequencia_streak=streak, minutos=atividade.duracao_estimada_min)
@@ -75,15 +92,27 @@ def registrar_checkin(
             checkin.prova = ProvaDeConclusao(url_imagem=url, tamanho_arquivo=float(len(conteudo)), tipo_arquivo=content_type or "")
         db.add(checkin)
         db.flush()
-        subiu, novo_nivel = gamificacao.conceder_xp(db, usuario, xp)
+        nivel_antes = usuario.personagem.nivel
+        gamificacao.conceder_xp(db, usuario, xp, "checkin", checkin.id)
+        # Desafios da guilda da mesma categoria (VALID → GRUPOS) e XP de quem concluiu (VALID → GAME)
+        concluidos = desafios.registrar_checkin(db, usuario, atividade.categoria, agora_)
+        for c in concluidos:
+            gamificacao.conceder_xp(db, usuario, float(c.xp), "desafio", c.desafio.id)
+        db.flush()
+        novas = conquistas.avaliar(db, usuario, estatisticas_usuario(db, usuario, agora_))  # VALID → GAME
         postagem = grupos.publicar_evento(db, usuario, f"Concluí “{atividade.nome}”! +{xp:g} XP", "checkin")  # UC003 pós-condição
+        subiu = usuario.personagem.nivel > nivel_antes
+        novo_nivel = usuario.personagem.nivel if subiu else None
         db.commit()
-    except Exception:
+    except Exception as exc:
         db.rollback()
         if url:
             storage.remover(url)  # não deixa foto órfã se o banco falhar
+        if isinstance(exc, IntegrityError) and "ux_checkin_um_por_dia" in str(exc.orig):
+            # duas requisições simultâneas passaram pela verificação acima; o índice único do schema.sql barrou a segunda
+            raise Conflito("Check-in já realizado hoje para esta atividade.") from exc
         raise
-    return ResultadoCheckIn(checkin, xp, subiu, novo_nivel, postagem)
+    return ResultadoCheckIn(checkin, xp, subiu, novo_nivel, postagem, concluidos, novas)
 
 
 # ---------------- Leituras usadas nas telas de tarefas ----------------

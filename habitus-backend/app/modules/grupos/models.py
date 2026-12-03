@@ -55,6 +55,39 @@ class PostagemMural(Base):
     autor: Mapped[Usuario] = relationship()
 
 
+class Desafio(Base):
+    """[FIG] Desafio da guilda (tela "Desafios da guilda"); não existe no DC — migração 002."""
+
+    __tablename__ = "desafio"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    grupo_id: Mapped[int] = mapped_column(ForeignKey("grupo.id", ondelete="CASCADE"))
+    criado_por: Mapped[int | None] = mapped_column(ForeignKey("usuario.id", ondelete="SET NULL"))
+    titulo: Mapped[str] = mapped_column(String(80))
+    descricao: Mapped[str] = mapped_column(String(300), default="")
+    categoria: Mapped[str] = mapped_column(String(30))
+    meta_checkins: Mapped[int] = mapped_column(Integer)
+    xp_recompensa: Mapped[int] = mapped_column(Integer, default=200)
+    data_inicio: Mapped[datetime] = mapped_column(DateTime)
+    data_fim: Mapped[datetime] = mapped_column(DateTime)
+    icone: Mapped[str | None] = mapped_column(String(40))
+
+    participacoes: Mapped[list["ParticipacaoDesafio"]] = relationship(back_populates="desafio", cascade="all, delete-orphan")
+
+
+class ParticipacaoDesafio(Base):
+    __tablename__ = "participacao_desafio"
+
+    desafio_id: Mapped[int] = mapped_column(ForeignKey("desafio.id", ondelete="CASCADE"), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), primary_key=True)
+    progresso: Mapped[int] = mapped_column(Integer, default=0)
+    entrou_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    concluido_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+    desafio: Mapped[Desafio] = relationship(back_populates="participacoes")
+    usuario: Mapped[Usuario] = relationship()
+
+
 class RankingGrupo(Base):
     __tablename__ = "ranking_grupo"
 

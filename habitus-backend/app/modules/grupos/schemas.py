@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import Field
 
@@ -67,6 +67,57 @@ class DetalheGuildaOut(CamelModel):
     niveis: list[NivelGuildaOut]
     estatisticas: EstatisticasGuildaOut
     desafios_ativos: list[dict] = []  # entidade Desafio não existe no DC
+
+
+class DesafioOut(CamelModel):
+    id: int
+    titulo: str
+    descricao: str
+    dias_restantes: int | None = None
+    comeca_em_dias: int | None = None
+    membros_participando: int
+    total_membros: int
+    tags: list[str]
+    xp: int
+    situacao: str
+    icone: str
+    participando: bool
+    meu_progresso: int
+    meta: int
+
+
+class ProgressoGuildaOut(CamelModel):
+    pct: int
+    membros: int
+    total: int
+    xp: int
+    dias_restantes: int
+
+
+class ParticipanteOut(CamelModel):
+    posicao: int
+    nome: str
+    foto_perfil: str | None = None
+
+
+class PainelDesafiosOut(CamelModel):
+    destaque: DesafioOut | None = None
+    ativos: list[DesafioOut]
+    proximos: list[DesafioOut]
+    historico: list[DesafioOut]
+    progresso_guilda: ProgressoGuildaOut | None = None
+    participantes: list[ParticipanteOut]
+    pode_criar: bool
+
+
+class CriarDesafioIn(CamelModel):
+    titulo: str = Field(min_length=1, max_length=80)
+    descricao: str = Field(default="", max_length=300)
+    categoria: Categoria
+    meta: int = Field(ge=1, le=100, description="check-ins da categoria para concluir")
+    duracao_dias: int = Field(default=7, ge=1, le=30)
+    comeca_em: date | None = None
+    icone: str | None = Field(default=None, max_length=40)
 
 
 class CriarGrupoIn(CamelModel):

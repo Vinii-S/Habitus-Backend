@@ -73,7 +73,7 @@ def test_checkin_com_prova_png_guarda_arquivo(client):
     assert r.status_code == 201, r.text
     prova = r.json()["checkIn"]["prova"]
     assert prova["tipoArquivo"] == "image/png" and prova["tamanhoArquivo"] == len(PNG)
-    salvo = client.storage_dir / prova["urlImagem"].split("/")[-1]  # type: ignore[attr-defined]
+    salvo = client.storage_dir / "provas" / prova["urlImagem"].split("/")[-1]  # type: ignore[attr-defined]
     assert salvo.read_bytes() == PNG and salvo.suffix == ".png"  # nome gerado pelo servidor, não pelo cliente
 
 

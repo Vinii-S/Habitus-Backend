@@ -1,5 +1,6 @@
 """Caso de uso "Criar Conta", "Fazer Login", RF01/RF04 e Usuario.adicionarAmigo()."""
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.erros import Conflito, NaoAutenticado, NaoEncontrado, RegraDeNegocio
@@ -26,7 +27,11 @@ def criar_conta(db: Session, dados: CadastroIn) -> Usuario:  # DC: Usuario.criar
         personagem=Personagem(),
     )
     db.add(usuario)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:  # dois cadastros simultâneos com o mesmo e-mail/nome: o UNIQUE do schema.sql barra
+        db.rollback()
+        raise Conflito("E-mail ou nome de usuário já cadastrado.") from exc
     return usuario
 
 
@@ -50,6 +55,20 @@ def atualizar_perfil(db: Session, usuario: Usuario, dados: PerfilUpdateIn) -> Us
         setattr(usuario, chave, valor)
     db.commit()
     return usuario
+
+
+CAMPOS_IMAGEM = {"perfil": "foto_perfil", "capa": "foto_capa"}
+
+
+def definir_imagem(db: Session, usuario: Usuario, tipo: str, url: str | None) -> str | None:
+    """Troca Usuario.fotoPerfil/fotoCapa ([DC]) e devolve a URL anterior (o gateway apaga o arquivo antigo
+    depois do commit). url=None volta ao avatar/capa padrão. Este módulo só guarda o endereço; quem grava o
+    arquivo é o gateway — o diagrama de componentes não liga AUTH ao Armazenamento de Mídia."""
+    campo = CAMPOS_IMAGEM[tipo]
+    anterior = getattr(usuario, campo)
+    setattr(usuario, campo, url)
+    db.commit()
+    return anterior
 
 
 def adicionar_amigo(db: Session, usuario: Usuario, nome_exibicao: str) -> Usuario:  # DC: adicionarAmigo()

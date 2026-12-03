@@ -8,7 +8,8 @@ from app.core.database import get_db
 from app.core.tempo import agora, data_extenso_curto, inicio_da_semana
 from app.modules.auth.deps import usuario_atual
 from app.modules.auth.models import Usuario
-from app.modules.gamificacao import service
+from app.modules.gamificacao import conquistas, service
+from app.modules.gamificacao.schemas_painel import PainelConquistasOut, PainelProgressoOut
 from app.modules.gamificacao.schemas import (
     GuildaMiniOut,
     LinhaRankingOut,
@@ -36,6 +37,16 @@ def loja(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
 def resgatar(recompensa_id: int, u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
     service.resgatar(db, u, recompensa_id)
     return Response(status_code=204)
+
+
+@router.get("/conquistas", response_model=PainelConquistasOut)  # tela "Conquistas"
+def conquistas_painel(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    return conquistas.painel_conquistas(db, u, validacao.estatisticas_usuario(db, u))
+
+
+@router.get("/progresso", response_model=PainelProgressoOut)  # tela "Progresso e Níveis" (funcionalidade 10)
+def progresso_painel(u: Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
+    return conquistas.painel_progresso(db, u, validacao.estatisticas_usuario(db, u))
 
 
 @router.get("/ranking", response_model=ResumoRankingOut)  # RF08 — tela "Ranking"

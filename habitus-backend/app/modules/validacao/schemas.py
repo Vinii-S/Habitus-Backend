@@ -24,12 +24,19 @@ class CheckInOut(CamelModel):
     prova: ProvaOut | None = None
 
 
+class RecompensaExtraOut(CamelModel):
+    titulo: str
+    xp: int
+
+
 class ResultadoCheckInOut(CamelModel):
     check_in: CheckInOut
     xp_ganho: float
     subiu_de_nivel: bool
     novo_nivel: int | None = None
     postagem: PostagemOut | None = None
+    desafios_concluidos: list[RecompensaExtraOut] = []  # RNF09: o frontend mostra a animação de cada um
+    conquistas_novas: list[RecompensaExtraOut] = []
 
 
 class DiaSemanaOut(CamelModel):

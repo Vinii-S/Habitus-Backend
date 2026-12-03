@@ -19,5 +19,29 @@ def xp_proximo_nivel(nivel: int) -> float:
 # [DC] Recompensa.precoMoedas e Personagem.moedasOuro indicam que a compra gasta moedas, mas não como são ganhas.
 MOEDAS_POR_XP = 1.0
 
+# Tela "Progresso e Níveis" › "Sua jornada de níveis": títulos e frases dos níveis 1–8 (texto exato do Figma).
+# O DC só guarda Personagem.nivel (int). Acima do 8, o título é "Nível N".
+JORNADA = [
+    (1, "Iniciante", "Primeiros passos. Tudo começa aqui!"),
+    (2, "Disciplinado", "Construindo consistência."),
+    (3, "Dedicado", "Você já faz acontecer."),
+    (4, "Explorador", "Ampliando o seu potencial."),
+    (5, "Estrategista", "Você transforma hábitos em resultados."),
+    (6, "Referência", "Sua disciplina inspira outros."),
+    (7, "Mestre", "Hábitos são parte de quem você é."),
+    (8, "Lenda", "Você vive o seu propósito."),
+]
+# O Figma só mostra benefícios do nível 5 e eles NÃO são implementados por nenhuma regra: texto informativo.
+BENEFICIOS_POR_NIVEL = {5: ["Desbloqueia novos desafios da guilda", "Acesso a emblemas exclusivos", "Mais personalização de perfil"]}
+
+
+def titulo_do_nivel(nivel: int) -> str:
+    return next((t for n, t, _ in JORNADA if n == nivel), f"Nível {nivel}")
+
+
+def frase_do_nivel(nivel: int) -> str:
+    return next((f for n, _, f in JORNADA if n == nivel), "")
+
+
 # UC001/DC: Atividade.xpRecompensa; o formulário do Figma não tem campo de XP (a prévia mostra "+ 100 XP").
 XP_PADRAO_ATIVIDADE = 100.0

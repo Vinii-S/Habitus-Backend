@@ -1,4 +1,5 @@
-"""Garante que o código respeita as dependências do Diagrama de Componentes (Diagrama de Componentes.drawio.html).
+"""Garante que o código respeita as dependências do Diagrama de Componentes
+(versão 2: "Diagrama de Componentes v2.drawio.html", que acrescenta o componente Notificações).
 
 Setas do diagrama (A → B = A usa B):
   ATIV→AUTH · VALID→AUTH · GAME→AUTH · GRUPOS→AUTH
@@ -20,6 +21,9 @@ PERMITIDO = {
     "gamificacao": {"auth", "grupos"},
     "validacao": {"auth", "atividades", "gamificacao", "grupos"},
     "automacoes": {"gamificacao", "grupos"},
+    # Fora do diagrama de componentes (tela de Notificações/Configurações do Figma): só depende de AUTH;
+    # nenhum outro módulo pode depender dele — quem cria notificações é o gateway (app/api/eventos.py).
+    "notificacoes": {"auth"},
 }
 
 

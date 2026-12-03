@@ -161,9 +161,9 @@ def test_reset_semanal_automacao(client, db):
     assert client.get("/perfil/resumo", headers=h).json()["personagem"]["xpAtual"] == 100  # XP acumulado não é zerado
 
 
-def test_pendentes_respondem_501_explicativo(client):
+def test_rotas_antes_pendentes_agora_existem_e_exigem_login(client):
     h, _ = cadastrar(client)
-    for caminho in ("/desafios", "/conquistas", "/progresso", "/notificacoes", "/configuracoes/notificacoes"):
-        r = client.get(caminho, headers=h)
-        assert r.status_code == 501 and "não está definida" in r.json()["detail"]
-    assert client.get("/desafios").status_code == 401
+    for caminho in ("/conquistas", "/progresso", "/notificacoes", "/configuracoes/notificacoes"):
+        assert client.get(caminho, headers=h).status_code == 200, caminho
+        assert client.get(caminho).status_code == 401
+    assert client.get("/desafios", headers=h).status_code == 404  # sem guilda (mesma regra de /grupos/minha)
